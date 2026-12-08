@@ -1,0 +1,8 @@
+config,n_test_frames,psnr_no_relight_L0,psnr_unrotated_spotfwd,psnr_steered_P1,gain_from_cone_shaping_dB,gain_from_beam_steering_dB,total_relight_gain_dB,ratio_corr
+L2_fwd,30,21.68,nan,40.36,nan,nan,18.68,0.9973
+L2_pitch+20,30,20.22,27.32,40.13,7.1,12.81,19.91,0.9984
+L2_pitch-20,30,24.35,24.44,39.73,0.09,15.29,15.38,0.998
+L2_yaw+10,30,20.45,30.11,40.29,9.66,10.18,19.84,0.9984
+L2_yaw+20,30,19.66,25.35,40.04,5.69,14.69,20.38,0.9987
+L2_yaw-10,30,23.07,29.62,40.33,6.55,10.71,17.26,0.9981
+L2_yaw-20,30,23.16,22.87,39.05,-0.29,16.17,15.89,0.997

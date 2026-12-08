@@ -1,0 +1,52 @@
+#!/bin/bash
+# Evaluate all kept checkpoints (epochs 6, 12, 18, 24, 30, 36 -> files 5, 11, 17, 23, 29, 35.pth.tar)
+# from E2_D2_short36_1gpu on the fixed 15,000-pair D2 test benchmark (both EMA and raw state_dict).
+#
+# Why RTX6000 works with zero queue wait:
+#   eval_li.py runs inference in fp32 (no bf16 autocast needed), and CX3 usually has ~10 free RTX6000 GPUs!
+#
+# Submit on CX3:
+#   qsub -N li_curve -l select=1:ncpus=8:mem=48gb:ngpus=1:gpu_type=RTX6000 -l walltime=02:00:00 \
+#        ~/latent_intrinsics/hpc/eval_learning_curve.pbs
+#PBS -j oe
+
+set -euo pipefail
+
+LI_ROOT=${LI_ROOT:-$HOME/latent_intrinsics}
+DATA=${DATA:-$HOME/data/LI_VRCaps_v1}
+PAIRS=${PAIRS:-$LI_ROOT/eval_pairs/LI_VRCaps_v1_D2_test.csv}
+CKPT_DIR=${CKPT_DIR:-$HOME/li_runs/E2_D2_short36_1gpu/checkpoint/intrinsics_loss_weight_0.1_reg_weight_0.0001_lr_0.0002_batch_size_32_weight_decay_0.01_affine_scale_0.005}
+OUT_BASE=${OUT_BASE:-$HOME/li_runs/E2_D2_learning_curve_eval}
+PY=${PY:-$HOME/.conda/envs/prendo/bin/python}
+[ -x "$HOME/envs/li/bin/python" ] && PY="$HOME/envs/li/bin/python"
+
+mkdir -p "$OUT_BASE"
+echo "Starting learning-curve evaluation on $(hostname) at $(date)"
+nvidia-smi --query-gpu=name,memory.total --format=csv
+
+for ep in 5 11 17 23 29 35; do
+  CK="$CKPT_DIR/${ep}.pth.tar"
+  if [ ! -f "$CK" ]; then
+    echo "Skipping missing checkpoint: $CK"
+    continue
+  fi
+  for w in ema model; do
+    OUT="$OUT_BASE/ep${ep}_${w}"
+    if [ -f "$OUT/summary.csv" ]; then
+      echo "Already done: $OUT"
+      continue
+    fi
+    echo "=== Evaluating ep=${ep} weights=${w} ==="
+    "$PY" "$LI_ROOT/eval_li.py" \
+      --data "$DATA" \
+      --pairs "$PAIRS" \
+      --ckpt "$CK" \
+      --weights "$w" \
+      --trust-pickle \
+      --batch 32 \
+      --panels 4 \
+      --out "$OUT"
+  done
+done
+
+echo "All learning-curve evaluations finished at $(date)"

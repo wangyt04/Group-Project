@@ -1,0 +1,122 @@
+diff --git a/main_cls.py b/main_cls.py
+index 3c6438f..14852a2 100755
+--- a/main_cls.py
++++ b/main_cls.py
+@@ -98,6 +98,10 @@ parser.add_argument("--weight_decay", type=float, default=0)
+ parser.add_argument("--gpus", type=int, default=1)
+ # datamodule params
+ parser.add_argument("--data_path", type=str, default=".")
++# [VR-Caps patch] schedule / speed knobs. Defaults reproduce the official run (120 epochs, noise off at epoch 60).
++parser.add_argument("--noise_off_epoch", type=int, default=60, help="input noise is used for epochs < this (official 60 of 120)")
++parser.add_argument("--keep_every", type=int, default=20, help="also keep <epoch>.pth.tar every N epochs (official 20)")
++parser.add_argument("--cudnn_benchmark", type=int, default=1, help="1: cudnn autotuned, non-deterministic kernels (faster); 0: official deterministic")
+ 
+ args = parser.parse_args()
+ 
+@@ -121,9 +125,10 @@ def init_model(args):
+ def main():
+     torch.manual_seed(2)
+     import os
+-    #torch.backends.cudnn.benchmark=False
+-    cudnn.deterministic = True
+     args = parser.parse_args()
++    # [VR-Caps patch] the official code forces deterministic cuDNN kernels; autotuned ones are faster and do not change the method.
++    cudnn.deterministic = not args.cudnn_benchmark
++    cudnn.benchmark = bool(args.cudnn_benchmark)
+     #assert args.batch_size % args.batch_iter == 0
+     if not os.path.exists('visualize'):
+         os.system('mkdir visualize')
+@@ -184,7 +189,8 @@ def main_worker(gpu, ngpus_per_node, args):
+ 
+     optimizer = AdamW(model.parameters(),
+                 lr= args.learning_rate, weight_decay = args.weight_decay)
+-    scaler = torch.cuda.amp.GradScaler()
++    # [VR-Caps patch] bf16 autocast has the fp32 range, so no loss scaling is needed (the fp16 GradScaler collapsed to 0 after NaNs).
++    scaler = torch.cuda.amp.GradScaler(enabled=False)
+ 
+     args.start_epoch = 0
+     if args.resume:
+@@ -234,12 +240,13 @@ def main_worker(gpu, ngpus_per_node, args):
+         if not os.path.exists(save_folder_path):
+             os.system('mkdir -p {}'.format(save_folder_path))
+ 
+-    for epoch in range(args.start_epoch, 120):
++    for epoch in range(args.start_epoch, args.epochs):  # [VR-Caps patch] was hard-coded 120; --epochs 120 = official
+         if args.distributed and train_sampler is not None:
+             train_sampler.set_epoch(epoch)
+         train_D(train_loader, model, scaler, optimizer, ema_model, epoch, args)
+         if args.is_master:
+-            if epoch % 2 == 0 and epoch != 0:
++            last_epoch = epoch == args.epochs - 1  # [VR-Caps patch] the official loop never saved the final epoch
++            if (epoch % 2 == 0 and epoch != 0) or last_epoch:
+                 save_checkpoint({
+                     'epoch': epoch + 1,
+                     'state_dict': model.state_dict(),
+@@ -247,7 +254,7 @@ def main_worker(gpu, ngpus_per_node, args):
+                     'ema_state_dict': ema_model.state_dict(),
+                     'scaler': scaler.state_dict(),
+                 }, False, filename = '{}/last.pth.tar'.format(save_folder_path))
+-            if epoch % 20 == 0 and epoch != 0:
++            if (epoch % args.keep_every == 0 and epoch != 0) or last_epoch:
+                 save_checkpoint({
+                 'epoch': epoch + 1,
+                 'state_dict': model.state_dict(),
+@@ -282,6 +289,8 @@ def train_D(train_loader, model, scaler, optimizer, ema_model, epoch, args):
+     sigma_data = 0.5
+ 
+     logdet_loss = compute_logdet_loss()
++    n_skipped = 0
++    ge, pe = 0.0, 0.0
+     ssim_loss = compute_SSIM_loss()
+     for i, (input_img, ref_img) in enumerate(train_loader):
+ 
+@@ -290,13 +299,13 @@ def train_D(train_loader, model, scaler, optimizer, ema_model, epoch, args):
+ 
+         rnd_normal = torch.randn([input_img.shape[0], 1, 1, 1], device=input_img.device)
+         sigma = (rnd_normal * P_std + P_mean).exp()
+-        if epoch >= 60:
++        if epoch >= args.noise_off_epoch:  # [VR-Caps patch] was 60
+             sigma = sigma * 0
+ 
+         noisy_input_img = input_img + torch.randn_like(input_img) * sigma
+         noisy_ref_img = ref_img + torch.randn_like(ref_img) * sigma
+ 
+-        with torch.cuda.amp.autocast():
++        with torch.cuda.amp.autocast(dtype=torch.bfloat16):  # [VR-Caps patch] was fp16
+             intrinsic_input, extrinsic_input = model(noisy_input_img, run_encoder = True)
+             intrinsic_ref, extrinsic_ref = model(noisy_ref_img, run_encoder = True)
+ 
+@@ -315,8 +324,22 @@ def train_D(train_loader, model, scaler, optimizer, ema_model, epoch, args):
+                           args.reg_weight * ((logdet_pred_ext - logdet_target_ext) ** 2).mean() + \
+                           - args.intrinsics_loss_weight * sim_intrinsic
+         scaler.scale(loss).backward()
++        # [VR-Caps patch] if any rank has a non-finite loss, every rank drops this update (backward already ran
++        # on all ranks, so DDP stays in sync); the optimizer step and the EMA update are both skipped.
++        bad = torch.tensor([0.0 if torch.isfinite(loss) else 1.0], device=loss.device)
++        if args.distributed:
++            dist.all_reduce(bad)
++        if bad.item() > 0:
++            n_skipped += 1
++            optimizer.zero_grad(set_to_none=True)
++            print('[nonfinite] epoch {} step {}: skipped (total this epoch {})'.format(epoch, i, n_skipped))
++            t0 = time.time()
++            continue
+         scaler.unscale_(optimizer)
+-        ge, pe = print_gradients(model)
++        # [VR-Caps patch] print_gradients syncs the GPU once per parameter tensor; its values are only logged,
++        # so compute them on logged steps only.
++        if i % args.print_freq == 0:
++            ge, pe = print_gradients(model)
+         scaler.step(optimizer)
+         scaler.update()
+         optimizer.zero_grad()
+@@ -329,7 +352,8 @@ def train_D(train_loader, model, scaler, optimizer, ema_model, epoch, args):
+             if not isinstance(val, float) and not isinstance(val, int):
+                 val = val.item()
+             moco_loss_meter[val_id].update(val)
+-        progress.display(i)
++        if i % args.print_freq == 0:  # [VR-Caps patch] was every step
++            progress.display(i)
+         t0 = time.time()
+         torch.cuda.reset_peak_memory_stats()
+ 

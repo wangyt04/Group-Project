@@ -1,0 +1,53 @@
+#!/bin/bash
+# E2: train Latent Intrinsics (official main_cls.py, commit dcc4385) on VR-Caps D2.
+# Hyper-parameters are the official srun.sh ones; batch 64 is per GPU, 120 epochs are hard-coded in main_cls.py.
+#
+# Submit from the CX3 login node:
+# Batch 64 per GPU OOMs on both CX3 A100 (40 GB) and L40S (48 GB), so we run 8 x L40S x 32 = 256 total,
+# the same total batch as the paper's 4 x 64 (the logdet regulariser all_gathers features across GPUs).
+#   smoke (1 GPU, 30 min, only to measure speed/memory):
+#     qsub -N li_e2_smoke -l select=1:ncpus=8:mem=64gb:ngpus=1:gpu_type=L40S -l walltime=00:30:00 \
+#          -v NGPU=1,BATCH=32,RUN=E2_D2_smoke ~/latent_intrinsics/hpc/train_e2.pbs
+#   full:
+#     qsub -N li_e2 -l select=1:ncpus=48:mem=256gb:ngpus=8:gpu_type=L40S -l walltime=72:00:00 \
+#          -v NGPU=8,BATCH=32,RUN=E2_D2 ~/latent_intrinsics/hpc/train_e2.pbs
+# official/main_cls.py carries patches/main_cls_bf16_nan_guard.patch: bf16 autocast instead of fp16 (the fp16 run hit NaN at
+# epoch 0 step ~586, GradScaler collapsed to 0 and the model stopped learning) and a synced skip of non-finite steps.
+#   short (1 GPU, 36 epochs, chained 24 h chunks; see README):
+#     qsub -N li_e2s -l select=1:ncpus=12:mem=96gb:ngpus=1:gpu_type=L40S -l walltime=24:00:00 \
+#          -v NGPU=1,BATCH=32,EPOCHS=36,KEEP=6,RUN=E2_D2_short36_1gpu ~/latent_intrinsics/hpc/train_e2.pbs
+# Resubmitting the same RUN resumes from checkpoint/<setting>/last.pth.tar (saved every 2 epochs).
+#PBS -j oe
+
+set -euo pipefail
+NGPU=${NGPU:-1}
+BATCH=${BATCH:-64}                         # per GPU; keep NGPU*BATCH = 256 (official 4 x 64)
+RUN=${RUN:-E2_D2_smoke}
+EPOCHS=${EPOCHS:-120}                      # official 120; the short run uses 36
+NOISE_OFF=${NOISE_OFF:-$(( EPOCHS / 2 ))}  # official: noise off at epoch 60 of 120
+KEEP=${KEEP:-20}                           # keep <epoch>.pth.tar every KEEP epochs
+DATA=$HOME/data/li_official_layout_D2/train
+CODE=$HOME/latent_intrinsics/official
+OUT=$HOME/li_runs/$RUN
+WORKERS=$(( ${NCPUS:-8} / NGPU - 2 )); [ "$WORKERS" -lt 2 ] && WORKERS=2
+
+module load CUDA/12.1.1 >/dev/null 2>&1 || true
+mkdir -p "$OUT"
+cd "$OUT"                                  # main_cls.py writes checkpoint/ relative to the cwd
+LOG=train_${PBS_JOBID%%.*}.log
+{
+  echo "job $PBS_JOBID on $(hostname)  start $(date)  NGPU=$NGPU batch/GPU=$BATCH workers/rank=$WORKERS"
+  nvidia-smi --query-gpu=name,memory.total --format=csv
+  echo "schedule: $EPOCHS epochs, noise off at $NOISE_OFF, keep every $KEEP"
+  echo "code $(git -C "$CODE" rev-parse --short HEAD) + local patch: $(git -C "$CODE" diff --stat | tail -1)  data $(ls "$DATA" | wc -l) scenes"
+} | tee "$LOG"
+
+export OMP_NUM_THREADS=2
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+# torch.distributed.launch (as in the official srun.sh) passes --local-rank, which main_cls.py needs; torchrun does not.
+$HOME/envs/li/bin/python -m torch.distributed.launch --nproc_per_node="$NGPU" \
+    --master_port=$(( 49152 + RANDOM % 16000 )) \
+    "$CODE/main_cls.py" --data_path "$DATA" -j "$WORKERS" \
+    --reg_weight 1e-4 --intrinsics_loss_weight 1e-1 --epochs "$EPOCHS" --noise_off_epoch "$NOISE_OFF" --keep_every "$KEEP" --batch_size "$BATCH" \
+    --learning_rate 2e-4 --weight_decay 1e-2 --resume 2>&1 | tee -a "$LOG"
+echo "end $(date)" | tee -a "$LOG"

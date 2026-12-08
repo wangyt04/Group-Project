@@ -1,0 +1,68 @@
+{
+  "multi_reference_anatomy_invariance": {
+    "n_multi_ref_triplets": 2538,
+    "mean_psnr_std_across_diff_ref_colons_dB": 0.5,
+    "median_psnr_std_across_diff_ref_colons_dB": 0.159
+  },
+  "prendo_p1_shadow_regression": {
+    "n_paired_L3_test_frames": 167,
+    "linear_fit_drop_dB_per_10pct_shadow": 1.482,
+    "intercept_dB": 5.605,
+    "pearson_r_shadow_frac_vs_psnr_drop": 0.6446,
+    "per_config": {
+      "L3_f+0.25": {
+        "mean_shadow_pct": 0.07,
+        "psnr_noshadow": 33.43,
+        "psnr_shadow": 33.42,
+        "shadow_penalty_dB": 0.0
+      },
+      "L3_f-0.25": {
+        "mean_shadow_pct": 11.34,
+        "psnr_noshadow": 37.21,
+        "psnr_shadow": 27.54,
+        "shadow_penalty_dB": 9.67
+      },
+      "L3_r0.10": {
+        "mean_shadow_pct": 5.32,
+        "psnr_noshadow": 36.2,
+        "psnr_shadow": 28.65,
+        "shadow_penalty_dB": 7.55
+      },
+      "L3_r0.25": {
+        "mean_shadow_pct": 18.46,
+        "psnr_noshadow": 33.07,
+        "psnr_shadow": 22.78,
+        "shadow_penalty_dB": 10.29
+      },
+      "L3_r0.50": {
+        "mean_shadow_pct": 65.3,
+        "psnr_noshadow": 31.96,
+        "psnr_shadow": 20.0,
+        "shadow_penalty_dB": 11.97
+      },
+      "L3_u0.25": {
+        "mean_shadow_pct": 23.69,
+        "psnr_noshadow": 33.33,
+        "psnr_shadow": 22.21,
+        "shadow_penalty_dB": 11.12
+      }
+    }
+  },
+  "prendo_p1_l4_jensen_residual": {
+    "L4_blue": {
+      "psnr_per_gaussian_blend": 40.93,
+      "psnr_post_render_linear_scale": 41.95,
+      "jensen_clamp_gap_dB": 1.01
+    },
+    "L4_green": {
+      "psnr_per_gaussian_blend": 41.03,
+      "psnr_post_render_linear_scale": 42.0,
+      "jensen_clamp_gap_dB": 0.97
+    },
+    "L4_red": {
+      "psnr_per_gaussian_blend": 41.24,
+      "psnr_post_render_linear_scale": 42.06,
+      "jensen_clamp_gap_dB": 0.82
+    }
+  }
+}

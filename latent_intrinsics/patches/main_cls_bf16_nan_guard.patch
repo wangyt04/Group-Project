@@ -1,0 +1,49 @@
+diff --git a/main_cls.py b/main_cls.py
+index 3c6438f..0d294e2 100755
+--- a/main_cls.py
++++ b/main_cls.py
+@@ -184,7 +184,8 @@ def main_worker(gpu, ngpus_per_node, args):
+ 
+     optimizer = AdamW(model.parameters(),
+                 lr= args.learning_rate, weight_decay = args.weight_decay)
+-    scaler = torch.cuda.amp.GradScaler()
++    # [VR-Caps patch] bf16 autocast has the fp32 range, so no loss scaling is needed (the fp16 GradScaler collapsed to 0 after NaNs).
++    scaler = torch.cuda.amp.GradScaler(enabled=False)
+ 
+     args.start_epoch = 0
+     if args.resume:
+@@ -282,6 +283,7 @@ def train_D(train_loader, model, scaler, optimizer, ema_model, epoch, args):
+     sigma_data = 0.5
+ 
+     logdet_loss = compute_logdet_loss()
++    n_skipped = 0
+     ssim_loss = compute_SSIM_loss()
+     for i, (input_img, ref_img) in enumerate(train_loader):
+ 
+@@ -296,7 +298,7 @@ def train_D(train_loader, model, scaler, optimizer, ema_model, epoch, args):
+         noisy_input_img = input_img + torch.randn_like(input_img) * sigma
+         noisy_ref_img = ref_img + torch.randn_like(ref_img) * sigma
+ 
+-        with torch.cuda.amp.autocast():
++        with torch.cuda.amp.autocast(dtype=torch.bfloat16):  # [VR-Caps patch] was fp16
+             intrinsic_input, extrinsic_input = model(noisy_input_img, run_encoder = True)
+             intrinsic_ref, extrinsic_ref = model(noisy_ref_img, run_encoder = True)
+ 
+@@ -315,6 +317,17 @@ def train_D(train_loader, model, scaler, optimizer, ema_model, epoch, args):
+                           args.reg_weight * ((logdet_pred_ext - logdet_target_ext) ** 2).mean() + \
+                           - args.intrinsics_loss_weight * sim_intrinsic
+         scaler.scale(loss).backward()
++        # [VR-Caps patch] if any rank has a non-finite loss, every rank drops this update (backward already ran
++        # on all ranks, so DDP stays in sync); the optimizer step and the EMA update are both skipped.
++        bad = torch.tensor([0.0 if torch.isfinite(loss) else 1.0], device=loss.device)
++        if args.distributed:
++            dist.all_reduce(bad)
++        if bad.item() > 0:
++            n_skipped += 1
++            optimizer.zero_grad(set_to_none=True)
++            print('[nonfinite] epoch {} step {}: skipped (total this epoch {})'.format(epoch, i, n_skipped))
++            t0 = time.time()
++            continue
+         scaler.unscale_(optimizer)
+         ge, pe = print_gradients(model)
+         scaler.step(optimizer)
