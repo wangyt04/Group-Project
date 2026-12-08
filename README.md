@@ -112,6 +112,18 @@
     - A 的简单增强。
   - 每组各自独立做 3D 重建，再和真值比较。
 
+  **同一批数据上已有的相关结果见 [illumination_study/](illumination_study/)**：A/B1/B2 三种光照
+  走 EndoDAC → EndoGSLAM 的 144 次重建。对上面这个四组计划有三点直接影响。
+
+  - **瓶颈是深度，不是光照。** 真值深度加真值位姿时，三种光照的重建几何差 ≤0.0002 mm；
+    换成零样本 EndoDAC 深度后 Chamfer 从 0.247 掉到 7.48 mm。四组比较若用估计深度，
+    组间差异会被深度误差淹没。
+  - **零样本深度撑不住 EndoGSLAM 的跟踪**：36 次运行里 35 次发散（175 帧丢失 155–171 帧）。
+    建议先用真值位姿，或先把深度模型微调到这批数据上。
+  - **A 和 B1 的强度没有配平**（50,000 vs 200,000 cd）。直接比会测到曝光而不是光照形态，
+    而且两者方向相反：原样数据给出"越不均匀越好"（p=0.014），曝光拉平后方向才反过来。
+    四组比较里 A 与 B1 的对比需要同样的曝光控制。
+
 ## 目录
 
 | 路径 | 内容 |
@@ -121,6 +133,7 @@
 | [prendo/runs/20261118-p1-p7/](prendo/runs/20261118-p1-p7/) | P1/P2/P4/P5/P7 实验记录与完整评估 |
 | [latent_intrinsics/](latent_intrinsics/) | LI 侧：评估脚本、训练补丁、HPC 脚本、E2 评估结果 |
 | [latent_intrinsics/runs/overnight_ablations/](latent_intrinsics/runs/overnight_ablations/) | 补充分析：经典基线、光照类别转移矩阵、D2 亮度审计 |
+| [illumination_study/](illumination_study/) | 光照不均匀对深度估计与 3D 重建的影响：EndoDAC + EndoGSLAM，144 次重建。先读 [实验说明_中文版.md](illumination_study/实验说明_中文版.md) |
 | [demo/](demo/) | 动图、汇报用图及其生成脚本 |
 | [handoff/](handoff/) | 组员之间的数据接口与对接说明，先读 [数据流向.md](handoff/数据流向.md) |
 | [datasets/](datasets/) | VR-Caps 数据集结构模板 |

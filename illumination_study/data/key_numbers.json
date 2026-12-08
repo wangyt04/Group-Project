@@ -1,0 +1,156 @@
+{
+ "_about": "本实验所有引用数字的唯一来源。每项的 source 指向生成它的文件。改数字请改源文件后重跑 scripts/tools/make_key_numbers.py，不要手改这里。",
+ "_generated": "2026-12-08",
+ "illumination": {
+  "source": "tables/illumination.csv (36 行，tools/convert_vrcaps.py + tools/scene_stats.py 生成)",
+  "non_uniformity": {
+   "A": -0.100125,
+   "B1": 0.513527,
+   "B2": 0.527864
+  },
+  "lateral_asymmetry": {
+   "A": 1.011726,
+   "B1": 1.008652,
+   "B2": 1.474004
+  },
+  "mean_grey_delivered": {
+   "A": 26.433512,
+   "B1": 39.17554,
+   "B2": 37.874626
+  },
+  "mean_grey_matched": {
+   "A": 34.62844,
+   "B1": 34.153543,
+   "B2": 33.198503
+  },
+  "frac_dark_delivered": {
+   "A": 0.055944,
+   "B1": 0.001537,
+   "B2": 0.001582
+  },
+  "note": "NU = 1 - Phi(40-60deg)，Phi 为 r^2 归一化角向廓线。横向不对称 = 右半场/左半场。"
+ },
+ "depth": {
+  "source": "tables/depth.csv (36 行，EndoDAC/infer_vrcaps.py 生成，全局尺度协议)",
+  "abs_rel_delivered": {
+   "A": 0.3903,
+   "B1": 0.375281,
+   "B2": 0.377587
+  },
+  "abs_rel_matched": {
+   "A": 0.370366,
+   "B1": 0.384846,
+   "B2": 0.385841
+  },
+  "delta125_delivered": {
+   "A": 0.359429,
+   "B1": 0.379209,
+   "B2": 0.379702
+  },
+  "delta125_matched": {
+   "A": 0.376996,
+   "B1": 0.368978,
+   "B2": 0.369119
+  },
+  "A_ranking_delivered": {
+   "A_worst": 5,
+   "A_best": 1,
+   "n": 6
+  },
+  "A_ranking_matched": {
+   "A_worst": 1,
+   "A_best": 5,
+   "n": 6
+  }
+ },
+ "reconstruction_gtpose_predicted_depth": {
+  "source": "tables/recon.csv，筛 pose_mode=gtpose & depth_source=pred",
+  "chamfer_mm_delivered": {
+   "A": 7.940133,
+   "B1": 7.574948,
+   "B2": 7.375043
+  },
+  "chamfer_mm_matched": {
+   "A": 7.481552,
+   "B1": 7.804689,
+   "B2": 7.790878
+  },
+  "A_ranking_delivered": {
+   "A_worst": 6,
+   "A_best": 0,
+   "n": 6
+  },
+  "A_ranking_matched": {
+   "A_worst": 0,
+   "A_best": 4,
+   "n": 6
+  }
+ },
+ "reconstruction_gtpose_groundtruth_depth": {
+  "source": "同上，depth_source=gt。这是『仅外观效应』对照。",
+  "chamfer_mm_delivered": {
+   "A": 0.247651,
+   "B1": 0.247716,
+   "B2": 0.247817
+  },
+  "chamfer_mm_matched": {
+   "A": 0.247453,
+   "B1": 0.247478,
+   "B2": 0.247596
+  },
+  "recall_1mm_matched": {
+   "A": 0.993898,
+   "B1": 0.993908,
+   "B2": 0.993906
+  },
+  "depth_l1_mm_matched": {
+   "A": 0.210905,
+   "B1": 0.210329,
+   "B2": 0.210391
+  }
+ },
+ "tracking_divergence": {
+  "source": "tables/recon.csv，pose_mode=track。发散判据：丢失帧 > 50% 总帧数。",
+  "cells": {
+   "delivered_gt": {
+    "diverged": 0,
+    "total": 18,
+    "mean_lost_frames": 6.1,
+    "median_ate_mm": 0.48
+   },
+   "delivered_pred": {
+    "diverged": 17,
+    "total": 18,
+    "mean_lost_frames": 165.2,
+    "median_ate_mm": 23.49
+   },
+   "matched_gt": {
+    "diverged": 0,
+    "total": 18,
+    "mean_lost_frames": 5.8,
+    "median_ate_mm": 0.42
+   },
+   "matched_pred": {
+    "diverged": 18,
+    "total": 18,
+    "mean_lost_frames": 163.0,
+    "median_ate_mm": 25.67
+   }
+  }
+ },
+ "peripheral_index": {
+  "source": "data/periph_statistics.json (tools/analyse_periph.py)",
+  "note": "PI = AbsRel(40-60deg) - AbsRel(25-40deg)，帧内相减。详见该文件。"
+ },
+ "scale": {
+  "sequences": 6,
+  "conditions": 3,
+  "arms": 2,
+  "frames_per_sequence": 200,
+  "heldout_views_per_sequence": 8,
+  "depth_scenes": 36,
+  "reconstruction_runs": 144,
+  "heldout_evaluations": 72,
+  "hardware": "Imperial CX3, NVIDIA L40S, torch 2.1.0+cu121"
+ }
+}

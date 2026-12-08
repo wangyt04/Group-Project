@@ -1,0 +1,77 @@
+#!/bin/bash
+#PBS -l select=1:ncpus=8:mem=64gb:ngpus=1:gpu_type=L40S
+#PBS -l walltime=06:00:00
+#PBS -N endolight_recon
+#PBS -J 0-17
+#PBS -j oe
+set -euo pipefail
+
+# Which arm of the study this array covers is passed with -v ARM=...
+#   ARM=matched     exposure-matched scenes  (*_Am, *_B1m, *_B2m)   -- primary
+#   ARM=delivered   as-delivered scenes      (*_A, *_B1, *_B2)
+# Each array task takes one scene and runs the four configurations:
+# {ground-truth depth, EndoDAC depth} x {ground-truth poses, native tracking}.
+
+cd "${PBS_O_WORKDIR:-$HOME}"
+source "$HOME/endolight/code/hpc/paths.sh"
+conda activate endolight
+
+ARM="${ARM:-matched}"
+if [ "$ARM" = "matched" ]; then
+  mapfile -t SCENES < <(ls -d "$EL_DATA"/*_Am "$EL_DATA"/*_B1m "$EL_DATA"/*_B2m | xargs -n1 basename | sort)
+else
+  mapfile -t SCENES < <(ls -d "$EL_DATA"/*_A "$EL_DATA"/*_B1 "$EL_DATA"/*_B2 | xargs -n1 basename | sort)
+fi
+test "${#SCENES[@]}" -eq 18 || { echo "expected 18 scenes for arm=$ARM, got ${#SCENES[@]}"; exit 1; }
+SCENE="${SCENES[$PBS_ARRAY_INDEX]}"
+
+LOG="$EL_LOGS/recon_${SCENE}.log"
+exec > >(tee -a "$LOG") 2>&1
+echo "start $(date -u +%FT%TZ) on $(hostname)"
+echo "arm=$ARM  array index $PBS_ARRAY_INDEX -> scene $SCENE"
+nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
+
+cd "$EL_CODE/EndoGSLAM"
+
+# The ground-truth-depth rows isolate the effect of appearance alone on 3DGS;
+# the gap to the predicted-depth rows is the contribution of depth error itself.
+# One failing configuration must not take the other three down with it, so the
+# loop records failures and the verification below decides the exit status.
+failures=0
+for DEPTH in gt pred; do
+  for POSE in gtpose track; do
+    echo "=== $SCENE depth=$DEPTH pose=$POSE  $(date -u +%FT%TZ) ==="
+    RUN_DIR="$EL_RUNS/VRCaps_${DEPTH}_${POSE}/$SCENE"
+    if [ -s "$RUN_DIR/recon_metrics.json" ]; then
+      echo "already done, skipping"
+      continue
+    fi
+    if VRCAPS_SCENE="$SCENE" VRCAPS_DEPTH="$DEPTH" VRCAPS_POSE="$POSE" \
+       VRCAPS_DATA="$EL_DATA" VRCAPS_OUT="$EL_RUNS" \
+       python scripts/main.py configs/vrcaps/vrcaps_base.py; then
+      python "$EL_CODE/tools/eval_recon.py" \
+        --scene "$EL_DATA/$SCENE" --run "$RUN_DIR" || {
+          echo "EVAL FAILED $SCENE $DEPTH $POSE"; failures=$((failures+1)); }
+      # Off-path novel views only make sense where the map frame is exact.
+      if [ "$POSE" = gtpose ]; then
+        python "$EL_CODE/tools/eval_heldout.py" --scene "$EL_DATA/$SCENE" \
+          --run "$RUN_DIR" --endogslam "$EL_CODE/EndoGSLAM" \
+          || echo "HELDOUT EVAL FAILED $SCENE $DEPTH $POSE"
+      fi
+    else
+      echo "RUN FAILED $SCENE $DEPTH $POSE"; failures=$((failures+1))
+    fi
+  done
+done
+
+echo "---- verification ----"
+missing=0
+for DEPTH in gt pred; do
+  for POSE in gtpose track; do
+    f="$EL_RUNS/VRCaps_${DEPTH}_${POSE}/$SCENE/recon_metrics.json"
+    if [ -s "$f" ]; then echo "ok $f"; else echo "MISSING $f"; missing=$((missing+1)); fi
+  done
+done
+
+echo "done $(date -u +%FT%TZ)  failures=$failures missing=$missing"
+exit $(( missing > 0 ))

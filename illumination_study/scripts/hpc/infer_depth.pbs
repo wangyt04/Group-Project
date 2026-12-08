@@ -1,0 +1,39 @@
+#!/bin/bash
+#PBS -l select=1:ncpus=8:mem=64gb:ngpus=1:gpu_type=L40S
+#PBS -l walltime=02:00:00
+#PBS -N endolight_depth
+#PBS -j oe
+set -euo pipefail
+
+cd "${PBS_O_WORKDIR:-$HOME}"
+source "$HOME/endolight/code/hpc/paths.sh"
+conda activate endolight
+
+LOG="$EL_LOGS/infer_depth.log"
+exec > >(tee -a "$LOG") 2>&1
+echo "start $(date -u +%FT%TZ) on $(hostname)"
+nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
+
+cd "$EL_CODE/EndoDAC"
+python infer_vrcaps.py \
+  --data "$EL_DATA" \
+  --weights "$EL_WEIGHTS/endodac_ckpt" \
+  --pretrained "$EL_WEIGHTS"
+
+echo "---- verification ----"
+python - <<PY
+import json, os, glob
+root = os.environ["EL_DATA"]
+summary = json.load(open(os.path.join(root, "depth_metrics_summary.json")))
+expected = len([d for d in os.listdir(root)
+                if os.path.isdir(os.path.join(root, d, "color"))])
+assert len(summary) == expected, f"expected {expected} scenes, got {len(summary)}"
+for scene, r in sorted(summary.items()):
+    n = len(glob.glob(os.path.join(root, scene, "depth_pred", "*.tiff")))
+    assert n == 200, f"{scene}: {n} predicted depth maps"
+    # abs_rel is a result, not a health check, so it is reported rather than asserted.
+    print(f"  {scene}: abs_rel {r['metrics_global_scale']['abs_rel']:.4f}")
+print(f"all {expected} scenes have 200 predicted depth maps")
+PY
+
+echo "done $(date -u +%FT%TZ)"

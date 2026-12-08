@@ -1,0 +1,56 @@
+#!/bin/bash
+#PBS -l select=1:ncpus=8:mem=64gb:ngpus=1:gpu_type=L40S
+#PBS -l walltime=03:00:00
+#PBS -N endolight_eval
+#PBS -J 0-35
+#PBS -j oe
+
+# Scores reconstructions that already exist on disk.
+#
+# The first array pass completed all 144 reconstructions but every one of them
+# exited non-zero on main.py's very last line, where plot_video calls
+# cv2.destroyAllWindows() -- unavailable in opencv-python-headless. The runner
+# treated that as a failed run and skipped scoring. The maps themselves are
+# intact (params.npz, means3D.ply, eval renders all present), so this rescores
+# them in place instead of spending another two GPU hours re-running them.
+
+cd "${PBS_O_WORKDIR:-$HOME}"
+source "$HOME/endolight/code/hpc/paths.sh"
+conda activate endolight
+
+mapfile -t SCENES < <(ls -d "$EL_DATA"/*_A "$EL_DATA"/*_B1 "$EL_DATA"/*_B2 \
+                             "$EL_DATA"/*_Am "$EL_DATA"/*_B1m "$EL_DATA"/*_B2m \
+                      | xargs -n1 basename | sort)
+test "${#SCENES[@]}" -eq 36 || { echo "expected 36 scenes, got ${#SCENES[@]}"; exit 1; }
+SCENE="${SCENES[$PBS_ARRAY_INDEX]}"
+
+LOG="$EL_LOGS/eval_${SCENE}.log"
+exec > >(tee -a "$LOG") 2>&1
+echo "start $(date -u +%FT%TZ) on $(hostname) -> $SCENE"
+
+missing=0
+for DEPTH in gt pred; do
+  for POSE in gtpose track; do
+    RUN_DIR="$EL_RUNS/VRCaps_${DEPTH}_${POSE}/$SCENE"
+    test -f "$RUN_DIR/params.npz" || { echo "no map for $RUN_DIR"; missing=$((missing+1)); continue; }
+    echo "=== $SCENE $DEPTH $POSE  $(date -u +%FT%TZ) ==="
+    python "$EL_CODE/tools/eval_recon.py" --scene "$EL_DATA/$SCENE" --run "$RUN_DIR" \
+      || { echo "EVAL FAILED $SCENE $DEPTH $POSE"; missing=$((missing+1)); }
+    if [ "$POSE" = gtpose ]; then
+      python "$EL_CODE/tools/eval_heldout.py" --scene "$EL_DATA/$SCENE" \
+        --run "$RUN_DIR" --endogslam "$EL_CODE/EndoGSLAM" \
+        || echo "HELDOUT EVAL FAILED $SCENE $DEPTH $POSE"
+    fi
+  done
+done
+
+echo "---- verification ----"
+for DEPTH in gt pred; do
+  for POSE in gtpose track; do
+    f="$EL_RUNS/VRCaps_${DEPTH}_${POSE}/$SCENE/recon_metrics.json"
+    if [ -s "$f" ]; then echo "ok $f"; else echo "MISSING $f"; missing=$((missing+1)); fi
+  done
+done
+
+echo "done $(date -u +%FT%TZ)  missing=$missing"
+exit $(( missing > 0 ))

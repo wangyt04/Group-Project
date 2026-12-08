@@ -1,0 +1,162 @@
+{
+ "within_sequence": {
+  "colon_forward|B1-A|bright": {
+   "n_frames": 100,
+   "mean_diff": 0.02551858752965927,
+   "t_p": 7.608121161656636e-29,
+   "frac_frames_positive": 0.95
+  },
+  "colon_forward|B2-A|bright": {
+   "n_frames": 100,
+   "mean_diff": 0.02698319934308529,
+   "t_p": 2.163985519599729e-26,
+   "frac_frames_positive": 0.93
+  },
+  "colon_forward|B1-A|dim": {
+   "n_frames": 100,
+   "mean_diff": 0.011699801236391067,
+   "t_p": 2.043728290905498e-14,
+   "frac_frames_positive": 0.84
+  },
+  "colon_near_wall|B1-A|bright": {
+   "n_frames": 100,
+   "mean_diff": 0.027969191893935205,
+   "t_p": 8.843791618337548e-18,
+   "frac_frames_positive": 0.92
+  },
+  "colon_near_wall|B2-A|bright": {
+   "n_frames": 100,
+   "mean_diff": 0.03177650794386864,
+   "t_p": 1.0489917168083645e-16,
+   "frac_frames_positive": 0.9
+  },
+  "colon_near_wall|B1-A|dim": {
+   "n_frames": 100,
+   "mean_diff": 0.016207615584135054,
+   "t_p": 2.616223460726077e-13,
+   "frac_frames_positive": 0.87
+  },
+  "small_intestine_forward|B1-A|bright": {
+   "n_frames": 100,
+   "mean_diff": -0.015370484292507171,
+   "t_p": 7.518984839448416e-18,
+   "frac_frames_positive": 0.12
+  },
+  "small_intestine_forward|B2-A|bright": {
+   "n_frames": 100,
+   "mean_diff": -0.02228298857808113,
+   "t_p": 2.3146474473400697e-21,
+   "frac_frames_positive": 0.15
+  },
+  "small_intestine_forward|B1-A|dim": {
+   "n_frames": 100,
+   "mean_diff": -0.003352058082818985,
+   "t_p": 0.0005922839388980265,
+   "frac_frames_positive": 0.43
+  },
+  "small_intestine_near_wall|B1-A|bright": {
+   "n_frames": 100,
+   "mean_diff": 0.018399409055709838,
+   "t_p": 6.108521500439429e-25,
+   "frac_frames_positive": 0.9
+  },
+  "small_intestine_near_wall|B2-A|bright": {
+   "n_frames": 100,
+   "mean_diff": 0.03060121089220047,
+   "t_p": 1.2151705577889399e-28,
+   "frac_frames_positive": 0.96
+  },
+  "small_intestine_near_wall|B1-A|dim": {
+   "n_frames": 100,
+   "mean_diff": 0.000724572241306305,
+   "t_p": 0.5158380815465673,
+   "frac_frames_positive": 0.6
+  },
+  "stomach_forward|B1-A|bright": {
+   "n_frames": 100,
+   "mean_diff": 0.0027138048410415647,
+   "t_p": 0.0023921907147438247,
+   "frac_frames_positive": 0.61
+  },
+  "stomach_forward|B2-A|bright": {
+   "n_frames": 100,
+   "mean_diff": 0.005392724275588989,
+   "t_p": 2.1389068943919254e-09,
+   "frac_frames_positive": 0.72
+  },
+  "stomach_forward|B1-A|dim": {
+   "n_frames": 100,
+   "mean_diff": 0.0024560390412807463,
+   "t_p": 7.967757566914587e-06,
+   "frac_frames_positive": 0.68
+  },
+  "stomach_near_wall|B1-A|bright": {
+   "n_frames": 100,
+   "mean_diff": 0.007220471799373626,
+   "t_p": 7.993309264699717e-09,
+   "frac_frames_positive": 0.7
+  },
+  "stomach_near_wall|B2-A|bright": {
+   "n_frames": 100,
+   "mean_diff": 0.003778631389141083,
+   "t_p": 0.012492869953865234,
+   "frac_frames_positive": 0.6
+  },
+  "stomach_near_wall|B1-A|dim": {
+   "n_frames": 100,
+   "mean_diff": 0.0010336637496948242,
+   "t_p": 0.11133165585198093,
+   "frac_frames_positive": 0.55
+  }
+ },
+ "across_sequences": {
+  "B1-A|bright": {
+   "n": 6,
+   "mean_diff": 0.011075169430114329,
+   "sd": 0.016320584009571655,
+   "favour_A": 5,
+   "t_p": 0.15735590730385818,
+   "wilcoxon_p": 0.15625,
+   "per_sequence": {
+    "colon_forward": 0.025518596172332764,
+    "colon_near_wall": 0.027969190385192633,
+    "small_intestine_forward": -0.015370458364486694,
+    "small_intestine_near_wall": 0.01839940925128758,
+    "stomach_forward": 0.002713806927204132,
+    "stomach_near_wall": 0.0072204722091555595
+   }
+  },
+  "B2-A|bright": {
+   "n": 6,
+   "mean_diff": 0.012708217953331769,
+   "sd": 0.02119042997208863,
+   "favour_A": 5,
+   "t_p": 0.20177494367808776,
+   "wilcoxon_p": 0.15625,
+   "per_sequence": {
+    "colon_forward": 0.026983201503753662,
+    "colon_near_wall": 0.03177650971338153,
+    "small_intestine_forward": -0.022282972931861877,
+    "small_intestine_near_wall": 0.030601213918998837,
+    "stomach_forward": 0.00539272278547287,
+    "stomach_near_wall": 0.00377863273024559
+   }
+  },
+  "B1-A|dim": {
+   "n": 6,
+   "mean_diff": 0.004794936782370011,
+   "sd": 0.007489800529955093,
+   "favour_A": 5,
+   "t_p": 0.17763324901702254,
+   "wilcoxon_p": 0.21875,
+   "per_sequence": {
+    "colon_forward": 0.011699803173542023,
+    "colon_near_wall": 0.01620761677622795,
+    "small_intestine_forward": -0.003352060914039612,
+    "small_intestine_near_wall": 0.0007245717570185661,
+    "stomach_forward": 0.0024560242891311646,
+    "stomach_near_wall": 0.0010336656123399734
+   }
+  }
+ }
+}
