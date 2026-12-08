@@ -1,0 +1,6 @@
+numpy
+pillow
+torch
+torchvision
+scikit-image
+OpenEXR>=3.3

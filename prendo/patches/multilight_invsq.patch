@@ -1,0 +1,117 @@
+--- scene/dataset_readers.py.orig
++++ scene/dataset_readers.py
+@@ -676,6 +676,22 @@
+             d = np.array(Image.open(p), dtype=np.float32)
+         return (d[..., 0] if d.ndim == 3 else d), p
+     raise FileNotFoundError(f"no depth file for {path_no_ext}.(exr|png|tiff)")
++
++
++# Per-frame light positions (world coords, same axes as the camera poses), keyed by image_name.
++# Filled by the VR-Caps reader; frames without a light entry keep the official co-located light.
++VRCAPS_LIGHT_POSITIONS = {}
++
++
++def _vrcaps_light_world(frame, c2w_gl):
++    """frame["light_position"]: world xyz, or frame["light_offset"]: camera-frame xyz in OpenGL axes
++    (+x right, +y up, -z forward), the same convention as the L3 relight configs. None = co-located."""
++    if "light_position" in frame:
++        return np.asarray(frame["light_position"], dtype=np.float64)
++    if "light_offset" in frame:
++        off = np.asarray(frame["light_offset"], dtype=np.float64)
++        return c2w_gl[:3, :3] @ off + c2w_gl[:3, 3]
++    return None
+ 
+ 
+ def _read_vrcaps_split(path, transforms_file, image_dir, depth_dir, cfg, fallback_depth=None):
+@@ -687,6 +703,9 @@
+         stem = str(frame["file_path"]).zfill(4)
+         image_path = os.path.join(path, image_dir, f"{stem}.png")
+         c2w = np.array(frame["transform_matrix"], dtype=np.float64)
++        light_xyz = _vrcaps_light_world(frame, c2w)  # before the axis flip: offsets are in OpenGL axes
++        if light_xyz is not None:
++            VRCAPS_LIGHT_POSITIONS[stem] = light_xyz
+         c2w[:3, 1:3] *= -1  # OpenGL/Blender axes -> COLMAP axes
+         w2c = np.linalg.inv(c2w)
+         R = np.transpose(w2c[:3, :3])
+@@ -697,7 +716,9 @@
+         fy = contents.get("fl_y", fx)
+         depth_path = None
+         if depth_dir:
+-            raw, depth_path = _read_depth(os.path.join(path, depth_dir, stem), cfg["depth_channel"])
++            # extra-light frames reuse the depth of their base pose via "depth_file_path"
++            depth_stem = str(frame.get("depth_file_path", stem)).zfill(4)
++            raw, depth_path = _read_depth(os.path.join(path, depth_dir, depth_stem), cfg["depth_channel"])
+             depth = Image.fromarray((raw / cfg["depth_scale"] * 255).astype(np.float32))
+         cameras.append(CameraInfo(uid=idx, R=R, T=T,
+                                   FovX=focal2fov(fx, w), FovY=focal2fov(fy, h),
+@@ -716,10 +737,13 @@
+         with open(cfg_path) as f:
+             cfg.update(json.load(f))
+     print(f"VR-Caps reader config: {cfg}")
++    VRCAPS_LIGHT_POSITIONS.clear()
+ 
+     train_cameras, last_depth = _read_vrcaps_split(path, "transforms.json", "train_views", "depth_train", cfg)
+     # test views have no depth; the loss only uses train cameras
++    n_train_lights = len(VRCAPS_LIGHT_POSITIONS)
+     test_cameras, _ = _read_vrcaps_split(path, "transforms_test.json", cfg["test_dir"], None, cfg, fallback_depth=last_depth)
++    print(f"VR-Caps: {n_train_lights}/{len(train_cameras)} train frames have a separate light position")
+ 
+     nerf_normalization = getNerfppNorm(train_cameras)
+ 
+--- train_viewdir.py.orig
++++ train_viewdir.py
+@@ -17,6 +17,7 @@
+ from utils.loss_utils import l1_loss, ssim, compute_geometric_loss
+ from gaussian_renderer import render, network_gui
+ from scene import Scene, GaussianModel
++from scene.dataset_readers import VRCAPS_LIGHT_POSITIONS
+ from utils.general_utils import safe_state
+ from utils.image_utils import psnr
+ from arguments import ModelParams, PipelineParams, OptimizationParams
+@@ -139,8 +140,13 @@
+             pipe.debug = True
+ 
+ 
++        # Multi-light training: frames with a recorded light position use it, the rest stay co-located (official).
++        light_xyz = VRCAPS_LIGHT_POSITIONS.get(viewpoint_cam.image_name)
++        light_center_sep = None if light_xyz is None else torch.tensor(
++            light_xyz, dtype=viewpoint_cam.camera_center.dtype, device=viewpoint_cam.camera_center.device)
+         override_color, (diffuse_loss, albedo_loss, roughness_loss, f0_loss) = gaussians.compute_lighted_rgb(
+-            camera_center = viewpoint_cam.camera_center, light = scene.light, ret_loss=True, iter=iteration, randomize_input=True)
++            camera_center = viewpoint_cam.camera_center, light = scene.light, ret_loss=True, iter=iteration, randomize_input=True,
++            light_center_sep = light_center_sep)
+         render_pkg = render(viewpoint_cam, gaussians, pipe, background, override_color = override_color)
+         image, viewspace_point_tensor, visibility_filter, radii = \
+             render_pkg["render"], render_pkg["viewspace_points"], render_pkg["visibility_filter"], render_pkg["radii"]
+--- scene/gaussian_model.py.orig
++++ scene/gaussian_model.py
+@@ -31,6 +31,11 @@
+ from scene.mlp import MLP, PosEmbedding, HashGrid
+ from utils.sh_utils import eval_sh
+ import torch.nn.functional as F
++
++
++# PRENDO_ATTENUATION=learned (official, default) | invsq (P8). Read once at import.
++ATTENUATION_MODE = os.environ.get("PRENDO_ATTENUATION", "learned")
++assert ATTENUATION_MODE in ("learned", "invsq"), ATTENUATION_MODE
+ 
+ class GaussianModel:
+ 
+@@ -270,9 +275,14 @@
+         N_dot_L = torch.clamp(torch.sum(N * L, dim=1, keepdim=True), min=0.0)
+         
+         # Compute distance attenuation (light intensity fades with distance)
+-        denom_A = (1.0 + attenuation_k * (light_gauss_dist) ** attenuation_power)
+-        attenuation_raw_coeffs = 1.0 / (denom_A + (denom_A == 0).float() * 1e-6)
+-        attenuation_coeffs = torch.clamp(attenuation_raw_coeffs, 0, 1)
++        if ATTENUATION_MODE == "invsq":
++            # P8: physical inverse square 1/(k d^2). No "1 +" term (it flattens the fall-off at working distance:
++            # learned k d^p is only ~0.1-1.2 there) and no [0, 1] clamp; the scale is absorbed by k and light_intensity.
++            attenuation_coeffs = 1.0 / (torch.abs(attenuation_k) * light_gauss_dist ** 2 + 1e-4)
++        else:  # official: 1 / (1 + k d^p), clamped to [0, 1]
++            denom_A = (1.0 + attenuation_k * (light_gauss_dist) ** attenuation_power)
++            attenuation_raw_coeffs = 1.0 / (denom_A + (denom_A == 0).float() * 1e-6)
++            attenuation_coeffs = torch.clamp(attenuation_raw_coeffs, 0, 1)
+         
+         # ======== DIFFUSE 
+         diffuse_component_mlp = self.compute_mlp_outputs(

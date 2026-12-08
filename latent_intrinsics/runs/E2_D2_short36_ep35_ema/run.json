@@ -1,0 +1,17 @@
+{
+  "data": "/Users/ericwang/Documents/GroupProject/latent_intrinsics/data/LI_VRCaps_v1",
+  "pairs": "/Users/ericwang/Documents/GroupProject/latent_intrinsics/eval_pairs/LI_VRCaps_v1_D2_test.csv",
+  "pairs_sha256": "47ad8c426f7ed31748f375e75076581441e6d6d8b4d6f3a91ec803fe53bee3df",
+  "n_pairs": 15000,
+  "device": "mps",
+  "preprocess": "Resize(256) shorter side, CenterCrop 256, [-1,1] (official test transform)",
+  "ratio_metrics": true,
+  "lit": 0.001,
+  "affine_scale": 0.005,
+  "checkpoint": "/Users/ericwang/Documents/GroupProject/latent_intrinsics/checkpoints/E2_D2_short36_1gpu/35.pth.tar",
+  "weights": "ema",
+  "checkpoint_sha256": "8327214646767a49440823d8bdf63d3cc9928070df3be21091392f25b119418c",
+  "checkpoint_epoch": 36,
+  "official_code": "dcc4385e20f536a03d6a5520c3652b35fc438cc2",
+  "time_utc": "2026-12-08T00:21:21Z"
+}

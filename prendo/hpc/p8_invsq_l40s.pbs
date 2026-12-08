@@ -1,0 +1,50 @@
+#!/bin/bash
+# P8: P1 (0.01 near-cull) + physical inverse-square attenuation (PRENDO_ATTENUATION=invsq), then the 611-entry relight renders.
+# Code: copy of the PR-ENDO teammate's tree + prendo/patches/multilight_invsq.patch. Env, rasterizer and data are read-only from yl15425.
+#PBS -l select=1:ncpus=8:mem=64gb:ngpus=1:gpu_type=L40S
+#PBS -l walltime=06:00:00
+#PBS -N prendo_p8
+#PBS -j oe
+set -euo pipefail
+Y=/rds/general/user/yl15425
+PY_ENV=$Y/home/miniforge3/envs/prendo
+NEARCULL=$Y/home/prendo/envs/nearcull
+DATA=$Y/ephemeral/prendo/data/VRCaps_lumen_100_v2
+STAGE=$Y/ephemeral/prendo/data/staged_p1_611/VRCaps_lumen_100_v2
+SPOT_N=2.4004990755616116
+CODE=$HOME/prendo_p8/PR-ENDO
+OUT=/rds/general/user/yw4326/ephemeral/prendo_p8
+RUN=vrcaps_lumen_100_v2_p8_nearcull_invsq_r30k
+RUN_DIR=$OUT/runs/$RUN
+mkdir -p "$RUN_DIR"
+exec > >(tee -a "$OUT/logs/p8_${PBS_JOBID%%.*}.log") 2>&1
+
+module load CUDA/12.1.1 >/dev/null 2>&1 || true
+export PATH=$PY_ENV/bin:$PATH
+export LD_LIBRARY_PATH=$PY_ENV/lib:${LD_LIBRARY_PATH:-}
+export PYTHONPATH=$NEARCULL:$CODE
+export PRENDO_ATTENUATION=invsq
+cd "$CODE"
+echo "job $PBS_JOBID on $(hostname) start $(date)"; nvidia-smi --query-gpu=name,memory.total --format=csv
+python -c 'import diff_gaussian_rasterization as d, scene.gaussian_model as g; print("rasterizer", d.__file__); print("attenuation", g.ATTENUATION_MODE)'
+
+if [ ! -f "$RUN_DIR/chkpnt30000.pth" ]; then
+  PORT=$(( 10000 + (${PBS_JOBID%%.*} % 50000) ))
+  python train_viewdir.py --model_path "$RUN_DIR" -s "$DATA" --eval --resolution 1 --iteration 30000 \
+    --lambda_depth 0.2 --lambda_norm 0.1 --albedo_loss_weight 1.0 --densification_interval 1000 \
+    --opacity_reset_interval 3000 --densify_until_iter 10000 --densify_from_iter 1000 --mlp_lr 0.0005 \
+    --grid_lr 0.0005 --end_diffuse_loss_iter 20000 --port "$PORT" --K_normals 30 --diffuse_loss_weight 0.01 \
+    2>&1 | tee "$RUN_DIR/train.log"
+  grep -q "LOSS NAN" "$RUN_DIR/train.log" && { echo "LOSS NAN"; exit 2; }
+fi
+test -f "$RUN_DIR/chkpnt30000.pth"
+echo "train done $(date)"
+
+for spec in p8_nonl2:L0,L1,L3,L4,L5 p8_l2:L2; do
+  ID=${spec%%:*}; LV=${spec#*:}
+  python tools/render_relight.py --data "$STAGE" --model "$RUN_DIR" --iteration 30000 --relight-dir "$STAGE/relight" \
+    --output "$OUT/artifacts/pred_VRCaps_lumen_100_v2_$ID" --run-id "$ID" --code-commit "p1-tree+multilight_invsq.patch" \
+    --spot-power-n "$SPOT_N" --levels "$LV" --skip-train-metrics
+  tar -czf "$OUT/artifacts/pred_VRCaps_lumen_100_v2_$ID.tar.gz" -C "$OUT/artifacts" "pred_VRCaps_lumen_100_v2_$ID"
+done
+echo "end $(date)"

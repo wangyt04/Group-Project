@@ -1,0 +1,19 @@
+diff --git a/utils.py b/utils.py
+index c02638f..53d88ae 100755
+--- a/utils.py
++++ b/utils.py
+@@ -249,9 +249,12 @@ class MIT_Dataset_PreLoad(data.Dataset):
+         folder_idx = index // 25
+         images = self.images[folder_idx]
+ 
+-        light_index = np.random.randint(25)
++        # [VR-Caps patch] scenes may hold fewer than 25 lights (D2 training drops the nine mostly-black N60 spots),
++        # so draw the two different lights from however many images this scene has. Epoch length is unchanged.
++        n_light = len(images)
++        light_index = np.random.randint(n_light)
+         img1 = Image.fromarray(images[light_index])
+-        img2 = Image.fromarray(images[(light_index + 1 + np.random.randint(24)) % 25])
++        img2 = Image.fromarray(images[(light_index + 1 + np.random.randint(n_light - 1)) % n_light])
+ 
+         img1 = self.single_img_transform(img1)
+         img2 = self.single_img_transform(img2)

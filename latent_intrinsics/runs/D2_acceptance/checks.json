@@ -1,0 +1,82 @@
+{
+  "1_completeness": {
+    "status": "pass",
+    "summary": "1000 scenes, 25 lights, missing 0, sha mismatches 0, files not in manifest 0",
+    "missing": [],
+    "bad_sha": [],
+    "unlisted": []
+  },
+  "2_size": {
+    "status": "pass",
+    "summary": "train: {((640, 512), 'RGB'): 22500}; val: {((640, 512), 'RGB'): 1250}; test: {((640, 512), 'RGB'): 1250}"
+  },
+  "3_split": {
+    "status": "pass",
+    "summary": "splits {'train': 900, 'val': 50, 'test': 50}; segments in >1 split: none; val/test segments next to a train segment: none; segments per split: train [0, 1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 23], val [3, 4], test [21]"
+  },
+  "4_saturation": {
+    "status": "FAIL",
+    "summary": "max saturated fraction 6.304% (train/s01_0044/dir_05.png); all-black images 0; mean 8-bit level over all images 19.7/255 (median image 18.5)",
+    "black": []
+  },
+  "5_alignment": {
+    "status": "FAIL",
+    "summary": "camera-centred lights: 96/15000 images shifted against dir_00; (info) offset lights: 188/9000 phase peaks off zero, expected from moved shadows",
+    "shifted": [
+      "train/s00_0016 N60_pitch+40 (-228, 183)",
+      "train/s00_0034 N60_pitch+40 (-145, 292)",
+      "train/s00_0044 N60_yaw-40 (-68, 266)",
+      "train/s01_0000 N60_pitch-40 (-211, 295)",
+      "train/s01_0017 N60_pitch+40 (-164, -125)",
+      "train/s01_0018 N60_pitch-40 (-202, -218)",
+      "train/s01_0022 N60_yaw-40 (44, -191)",
+      "train/s01_0025 N60_pitch+40 (-236, -222)",
+      "train/s01_0032 N60_pitch-40 (229, 123)",
+      "train/s01_0038 N60_pitch-40 (-236, -110)",
+      "train/s01_0041 N60_yaw-40 (-207, -174)",
+      "train/s01_0041 N60_pitch-40 (-218, -216)",
+      "train/s06_0004 N60_pitch+40 (132, 2)",
+      "train/s06_0005 N60_pitch+40 (0, 89)",
+      "train/s06_0014 N60_yaw+40 (-35, 226)",
+      "train/s06_0020 N60_yaw+40 (-73, 199)",
+      "train/s06_0023 N60_yaw+20 (38, 222)",
+      "train/s06_0023 N60_yaw+40 (38, -307)",
+      "train/s06_0023 N60_pitch+40 (-176, -131)",
+      "train/s06_0023 N60_pitch-40 (198, 119)"
+    ],
+    "shifted_by_light": {
+      "N60_pitch+40": 33,
+      "N60_yaw-40": 14,
+      "N60_pitch-40": 27,
+      "N60_yaw+40": 17,
+      "N60_yaw+20": 2,
+      "N60_pitch-20": 1,
+      "N60_yaw-20": 1,
+      "N60_pitch+20": 1
+    }
+  },
+  "6_intensity": {
+    "status": "FAIL",
+    "summary": "50 EXR scenes; dir_02/dir_00 median 0.0000 [0.0000, 0.0000]; dir_01/dir_00 median 0.0000 [0.0000, 0.0000]"
+  },
+  "7_direction": {
+    "status": "FAIL",
+    "summary": "dir_04 yaw+10 right: 0/50; dir_05 yaw-10 left: 0/50; dir_06 yaw+20 right: 50/50; dir_07 yaw-20 left: 50/50; dir_08 pitch+20 up: 50/50; dir_09 pitch-20 down: 50/50"
+  },
+  "8_colour": {
+    "status": "FAIL",
+    "summary": "dir_17 gains R/G/B 0.000/0.000/0.000; dir_18 gains R/G/B 0.000/0.000/0.000; dir_19 gains R/G/B 0.000/0.000/0.000"
+  },
+  "x_png_encoding": {
+    "status": "pass",
+    "summary": "max |round(255*clip(EXR,0,1)^(1/2.2)) - PNG| over 1250 test images: 0"
+  },
+  "9_b2_parity": {
+    "status": "skipped",
+    "summary": "needs D3 / a re-render of 5 scenes"
+  },
+  "10_repeatability": {
+    "status": "skipped",
+    "summary": "needs D3 / a re-render of 5 scenes"
+  }
+}

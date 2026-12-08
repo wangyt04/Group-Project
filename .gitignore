@@ -11,3 +11,23 @@ eval_relight/
 __pycache__/
 *.pyc
 .DS_Store
+
+# Latent Intrinsics: official clone, weights, scratch runs
+latent_intrinsics/official/
+latent_intrinsics/checkpoints/
+latent_intrinsics/runs/_*/
+latent_intrinsics/data/
+latent_intrinsics/*.code-workspace
+
+# Large or third-party files kept locally only
+*.tar.gz
+*.pptx
+/*.pdf
+HANDOFF_FOR_GEMINI.md
+handoff/*.zip
+handoff/*.zip.sha256
+handoff/LI_E2_package/
+demo/paper_examples/
+# Cross-dataset PR-ENDO vs LI bar chart: the two methods are scored on different test sets, so the
+# absolute PSNRs are not comparable. Kept locally, not published.
+demo/presentation_figs/fig5_paradigm_comparison.png

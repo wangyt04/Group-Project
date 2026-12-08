@@ -1,0 +1,30 @@
+#!/bin/bash
+# Build sm_75 (RTX6000) + sm_86 (A40) copies of tcnn, near-cull rasterizer, simple-knn, gaussian-norms into ~/prendo_p8/envs_alt.
+# Teammate env (yl15425) is used read-only as the Python/torch base.
+#PBS -l select=1:ncpus=16:mem=64gb
+#PBS -l walltime=02:00:00
+#PBS -N p8_build_alt
+set -eo pipefail
+exec > ~/prendo_p8/build_alt_${PBS_JOBID%%.*}.log 2>&1
+PY_ENV=/rds/general/user/yl15425/home/miniforge3/envs/prendo
+B=~/prendo_p8/build; T=~/prendo_p8/envs_alt
+source /etc/profile.d/modules.sh 2>/dev/null || true
+module load CUDA/12.6.0
+export PATH=$PY_ENV/bin:$PATH LD_LIBRARY_PATH=$PY_ENV/lib:${LD_LIBRARY_PATH:-}
+export CUDA_HOME=$(dirname $(dirname $(which nvcc)))
+export TORCH_CUDA_ARCH_LIST="7.5;8.6" TCNN_CUDA_ARCHITECTURES="75;86" MAX_JOBS=16
+echo "start $(date)"; nvcc --version | tail -1; gcc --version | head -1; python -c "import torch;print(torch.__version__)"
+rm -rf $T; mkdir -p $T
+PIP="python -m pip install --no-deps --no-build-isolation --target $T"
+$PIP $B/nearcull_src
+$PIP ~/prendo_p8/PR-ENDO/submodules/simple-knn
+$PIP ~/prendo_p8/PR-ENDO/submodules/gaussian-norms
+(cd $B/tiny-cuda-nn/bindings/torch && $PIP .)
+ls $T $T/tinycudann_bindings
+python - <<PY
+import sys; sys.path.insert(0, "$T")
+import diff_gaussian_rasterization, simple_knn, gaussian_norms
+print("rasterizer", diff_gaussian_rasterization.__file__)
+PY
+for f in $(find $T -name "*.so"); do echo "$f: $(cuobjdump --list-elf $f 2>/dev/null | grep -oE "sm_[0-9]+" | sort -u | tr "\n" " ")"; done
+echo "end $(date) OK"
